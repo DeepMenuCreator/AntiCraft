@@ -3,16 +3,16 @@ package com.darkangel.vaip.commands;
 import com.darkangel.vaip.VaipPlugin;
 import com.darkangel.vaip.util.OfflineQueue;
 import net.milkbowl.vault.economy.Economy;
-import org.black_ixx.playerpoints.PlayerPoints;
-import org.black_ixx.playerpoints.PlayerPointsAPI;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -63,7 +63,7 @@ public class VaipCommand implements CommandExecutor {
 
     private void executeWipe(CommandSender sender) {
         Economy economy = getEconomy();
-        PlayerPointsAPI pointsApi = getPlayerPoints();
+        Object pointsApi = getPlayerPointsApi();
 
         for (Player online : Bukkit.getOnlinePlayers()) {
             online.getInventory().clear();
@@ -87,15 +87,14 @@ public class VaipCommand implements CommandExecutor {
         Bukkit.broadcastMessage("§c[Сервер] §fВыполнен полный сброс данных всех игроков.");
     }
 
-    private void resetBalance(OfflinePlayer op, Economy economy, PlayerPointsAPI pointsApi) {
+    private void resetBalance(OfflinePlayer op, Economy economy, Object pointsApi) {
         if (economy != null) {
             double bal = economy.getBalance(op);
             if (bal > 0) economy.withdrawPlayer(op, bal);
             else if (bal < 0) economy.depositPlayer(op, -bal);
         }
         if (pointsApi != null) {
-            int pts = pointsApi.look(op.getUniqueId());
-            if (pts > 0) pointsApi.take(op.getUniqueId(), pts);
+            resetPlayerPointsBalance(pointsApi, op.getUniqueId());
         }
     }
 
@@ -105,8 +104,38 @@ public class VaipCommand implements CommandExecutor {
         return rsp == null ? null : rsp.getProvider();
     }
 
-    private PlayerPointsAPI getPlayerPoints() {
-        if (Bukkit.getPluginManager().getPlugin("PlayerPoints") == null) return null;
-        return PlayerPoints.getInstance().getAPI();
+    /**
+     * PlayerPoints подключается через reflection, без compile-time зависимости,
+     * чтобы сборка не падала из-за проблем со сторонними maven-репозиториями (jitpack и т.п.).
+     */
+    private Object getPlayerPointsApi() {
+        try {
+            Plugin pp = Bukkit.getPluginManager().getPlugin("PlayerPoints");
+            if (pp == null) return null;
+
+            Class<?> ppClass = Class.forName("org.black_ixx.playerpoints.PlayerPoints");
+            Method getInstance = ppClass.getMethod("getInstance");
+            Object instance = getInstance.invoke(null);
+
+            Method getApi = ppClass.getMethod("getAPI");
+            return getApi.invoke(instance);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Не удалось подключиться к PlayerPoints: " + t.getMessage());
+            return null;
+        }
+    }
+
+    private void resetPlayerPointsBalance(Object api, UUID uuid) {
+        try {
+            Class<?> apiClass = api.getClass();
+            Method look = apiClass.getMethod("look", UUID.class);
+            int points = (int) look.invoke(api, uuid);
+            if (points > 0) {
+                Method take = apiClass.getMethod("take", UUID.class, int.class);
+                take.invoke(api, uuid, points);
+            }
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Не удалось сбросить баланс PlayerPoints для " + uuid + ": " + t.getMessage());
+        }
     }
 }
