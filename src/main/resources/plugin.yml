@@ -1,0 +1,26 @@
+name: VaipCore
+version: '1.0.0'
+main: com.darkangel.vaip.VaipPlugin
+api-version: '1.21'
+author: DarkAngel6734
+softdepend: [Vault, PlayerPoints]
+
+commands:
+  vaip:
+    description: Полный сброс данных всех игроков
+    usage: /vaip [confirm]
+    permission: vaip.admin
+  setactualspawn:
+    description: Установить точку входа при заходе на сервер
+    permission: vaip.spawn
+  offactualspawn:
+    description: Отключить точку входа при заходе на сервер
+    permission: vaip.spawn
+
+permissions:
+  vaip.admin:
+    description: Доступ к /vaip
+    default: op
+  vaip.spawn:
+    description: Доступ к /setactualspawn и /offactualspawn
+    default: op
